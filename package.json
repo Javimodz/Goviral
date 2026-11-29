@@ -1,5 +1,5 @@
 {
-  "name": "ff-viralboost-server",
+  "name": "ff-viralboost-railway-proxy",
   "version": "1.0.0",
   "type": "module",
   "main": "server.js",
@@ -8,9 +8,6 @@
   },
   "dependencies": {
     "cors": "^2.8.5",
-    "express": "^4.21.1"
-  },
-  "engines": {
-    "node": ">=18.0.0"
+    "express": "^4.21.2"
   }
 }
