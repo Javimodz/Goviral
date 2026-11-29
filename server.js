@@ -41,6 +41,43 @@ app.post("/api/services", async (req, res) => {
   }
 });
 
+app.post("/api/balance", async (req, res) => {
+  const apiUrl = (req.body?.apiUrl || process.env.SMM_API_URL || "").trim();
+  const apiKey = (req.body?.apiKey || process.env.SMM_API_KEY || "").trim();
+
+  if (!apiUrl || !apiKey) {
+    return res.status(400).json({ error: "Falta la URL o la API Key del proveedor." });
+  }
+
+  try {
+    const params = new URLSearchParams({
+      key: apiKey,
+      action: "balance"
+    });
+
+    const response = await fetch(apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params.toString()
+    });
+
+    const data = await response.json();
+
+    if (data?.error) {
+      return res.status(400).json({ error: data.error });
+    }
+
+    const balance = Number(data?.balance ?? 0);
+    return res.json({
+      balance: Number.isNaN(balance) ? 0 : balance,
+      currency: data?.currency || "USD"
+    });
+  } catch (err) {
+    console.error("Error en Railway /api/balance:", err);
+    return res.status(500).json({ error: "No se pudo consultar el saldo en el API." });
+  }
+});
+
 app.post("/api/order", async (req, res) => {
   const apiUrl = (req.body?.apiUrl || process.env.SMM_API_URL || "").trim();
   const apiKey = (req.body?.apiKey || process.env.SMM_API_KEY || "").trim();
