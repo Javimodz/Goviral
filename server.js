@@ -2,122 +2,114 @@ import express from "express";
 import cors from "cors";
 
 const app = express();
+const PORT = process.env.PORT || 3000;
+
 app.use(cors());
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
-app.get("/", (_req, res) => {
-  res.json({ ok: true, service: "FF ViralBoost Railway Proxy" });
-});
+async function callSmmProvider(apiUrl, apiKey, paramsObj) {
+    if (!apiUrl || !apiKey) {
+        throw new Error("Faltan apiUrl o apiKey del proveedor");
+    }
 
-app.post("/api/services", async (req, res) => {
-  const apiUrl = (req.body?.apiUrl || process.env.SMM_API_URL || "").trim();
-  const apiKey = (req.body?.apiKey || process.env.SMM_API_KEY || "").trim();
-
-  if (!apiUrl || !apiKey) {
-    return res.status(400).json({ error: "Falta la URL o la API Key del proveedor." });
-  }
-
-  try {
-    const params = new URLSearchParams({
-      key: apiKey,
-      action: "services"
+    const body = new URLSearchParams({
+        key: String(apiKey).trim(),
+        ...paramsObj
     });
 
-    const response = await fetch(apiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params.toString()
+    const response = await fetch(String(apiUrl).trim(), {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "FF-ViralBoost-Server/1.0"
+        },
+        body: body.toString()
     });
+
+    const rawText = await response.text();
+    let data;
+    try {
+        data = JSON.parse(rawText);
+    } catch {
+        throw new Error("El proveedor devolvió una respuesta no válida");
+    }
 
     if (!response.ok) {
-      return res.status(response.status).json({ error: "El proveedor respondió con error." });
+        throw new Error(data?.error || `Error HTTP ${response.status} del proveedor`);
     }
 
-    const data = await response.json();
-    return res.json(data);
-  } catch (err) {
-    console.error("Error en Railway /api/services:", err);
-    return res.status(500).json({ error: "No se pudo consultar el API del proveedor." });
-  }
+    if (data && typeof data === "object" && !Array.isArray(data) && data.error) {
+        throw new Error(String(data.error));
+    }
+
+    return data;
+}
+
+app.get("/", (req, res) => {
+    res.json({ status: "ok", service: "FF ViralBoost SMM Proxy" });
 });
 
+// 1. Consultar saldo del proveedor SMM
 app.post("/api/balance", async (req, res) => {
-  const apiUrl = (req.body?.apiUrl || process.env.SMM_API_URL || "").trim();
-  const apiKey = (req.body?.apiKey || process.env.SMM_API_KEY || "").trim();
+    try {
+        const { apiUrl, apiKey } = req.body || {};
+        const data = await callSmmProvider(apiUrl, apiKey, { action: "balance" });
 
-  if (!apiUrl || !apiKey) {
-    return res.status(400).json({ error: "Falta la URL o la API Key del proveedor." });
-  }
-
-  try {
-    const params = new URLSearchParams({
-      key: apiKey,
-      action: "balance"
-    });
-
-    const response = await fetch(apiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params.toString()
-    });
-
-    const data = await response.json();
-
-    if (data?.error) {
-      return res.status(400).json({ error: data.error });
+        const balance = Number(data?.balance ?? 0);
+        return res.json({
+            balance: Number.isNaN(balance) ? 0 : balance,
+            currency: data?.currency || "USD"
+        });
+    } catch (err) {
+        console.error("Error /api/balance:", err.message);
+        return res.status(400).json({ error: err.message || "Error al consultar saldo" });
     }
-
-    const balance = Number(data?.balance ?? 0);
-    return res.json({
-      balance: Number.isNaN(balance) ? 0 : balance,
-      currency: data?.currency || "USD"
-    });
-  } catch (err) {
-    console.error("Error en Railway /api/balance:", err);
-    return res.status(500).json({ error: "No se pudo consultar el saldo en el API." });
-  }
 });
 
-app.post("/api/order", async (req, res) => {
-  const apiUrl = (req.body?.apiUrl || process.env.SMM_API_URL || "").trim();
-  const apiKey = (req.body?.apiKey || process.env.SMM_API_KEY || "").trim();
-  const service = String(req.body?.service || "").trim();
-  const link = String(req.body?.link || "").trim();
-  const quantity = Number(req.body?.quantity || 0);
+// 2. Traer servicios del proveedor SMM
+app.post("/api/services", async (req, res) => {
+    try {
+        const { apiUrl, apiKey } = req.body || {};
+        const data = await callSmmProvider(apiUrl, apiKey, { action: "services" });
 
-  if (!apiUrl || !apiKey || !service || !link || !quantity) {
-    return res.status(400).json({ error: "Faltan datos para crear el pedido en el proveedor." });
-  }
+        if (!Array.isArray(data)) {
+            return res.status(400).json({ error: "El proveedor no devolvió una lista de servicios" });
+        }
 
-  try {
-    const params = new URLSearchParams({
-      key: apiKey,
-      action: "add",
-      service,
-      link,
-      quantity: String(quantity)
-    });
-
-    const response = await fetch(apiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params.toString()
-    });
-
-    const data = await response.json();
-
-    if (data?.error) {
-      return res.status(400).json({ error: data.error });
+        return res.json(data);
+    } catch (err) {
+        console.error("Error /api/services:", err.message);
+        return res.status(400).json({ error: err.message || "Error al traer servicios" });
     }
-
-    return res.json(data);
-  } catch (err) {
-    console.error("Error en Railway /api/order:", err);
-    return res.status(500).json({ error: "Error enviando el pedido al proveedor SMM." });
-  }
 });
 
-const PORT = process.env.PORT || 3000;
+// 3. Consultar estado de un pedido en el proveedor SMM
+app.post("/api/order-status", async (req, res) => {
+    try {
+        const { apiUrl, apiKey, orderId } = req.body || {};
+        if (!orderId) {
+            return res.status(400).json({ error: "Falta el ID de la orden (orderId)" });
+        }
+
+        const data = await callSmmProvider(apiUrl, apiKey, {
+            action: "status",
+            order: String(orderId).trim()
+        });
+
+        return res.json({
+            status: data?.status || "Unknown",
+            charge: data?.charge ?? null,
+            start_count: data?.start_count ?? null,
+            remains: data?.remains ?? null,
+            currency: data?.currency || "USD"
+        });
+    } catch (err) {
+        console.error("Error /api/order-status:", err.message);
+        return res.status(400).json({ error: err.message || "Error al consultar estado del pedido" });
+    }
+});
+
 app.listen(PORT, () => {
-  console.log(`Servidor Railway activo en puerto ${PORT}`);
+    console.log(`Servidor corriendo en puerto ${PORT}`);
 });
