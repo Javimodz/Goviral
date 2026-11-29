@@ -36,8 +36,47 @@ app.post("/api/services", async (req, res) => {
     const data = await response.json();
     return res.json(data);
   } catch (err) {
-    console.error("Error en Railway proxy:", err);
+    console.error("Error en Railway /api/services:", err);
     return res.status(500).json({ error: "No se pudo consultar el API del proveedor." });
+  }
+});
+
+app.post("/api/order", async (req, res) => {
+  const apiUrl = (req.body?.apiUrl || process.env.SMM_API_URL || "").trim();
+  const apiKey = (req.body?.apiKey || process.env.SMM_API_KEY || "").trim();
+  const service = String(req.body?.service || "").trim();
+  const link = String(req.body?.link || "").trim();
+  const quantity = Number(req.body?.quantity || 0);
+
+  if (!apiUrl || !apiKey || !service || !link || !quantity) {
+    return res.status(400).json({ error: "Faltan datos para crear el pedido en el proveedor." });
+  }
+
+  try {
+    const params = new URLSearchParams({
+      key: apiKey,
+      action: "add",
+      service,
+      link,
+      quantity: String(quantity)
+    });
+
+    const response = await fetch(apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params.toString()
+    });
+
+    const data = await response.json();
+
+    if (data?.error) {
+      return res.status(400).json({ error: data.error });
+    }
+
+    return res.json(data);
+  } catch (err) {
+    console.error("Error en Railway /api/order:", err);
+    return res.status(500).json({ error: "Error enviando el pedido al proveedor SMM." });
   }
 });
 
