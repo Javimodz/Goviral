@@ -84,7 +84,48 @@ app.post("/api/services", async (req, res) => {
     }
 });
 
-// 3. Consultar estado de un pedido en el proveedor SMM
+// 3. Crear / enviar un pedido al proveedor SMM
+app.post("/api/order", async (req, res) => {
+    try {
+        const { apiUrl, apiKey, service, link, quantity } = req.body || {};
+
+        if (!service || !link || !quantity) {
+            return res.status(400).json({
+                error: "Faltan datos del pedido (service, link o quantity)"
+            });
+        }
+
+        const qtyNum = Number(quantity);
+        if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+            return res.status(400).json({ error: "Cantidad inválida" });
+        }
+
+        const data = await callSmmProvider(apiUrl, apiKey, {
+            action: "add",
+            service: String(service).trim(),
+            link: String(link).trim(),
+            quantity: String(qtyNum)
+        });
+
+        if (!data?.order) {
+            return res.status(400).json({
+                error: data?.error || "El proveedor no devolvió un ID de orden"
+            });
+        }
+
+        return res.json({
+            order: String(data.order),
+            raw: data
+        });
+    } catch (err) {
+        console.error("Error /api/order:", err.message);
+        return res.status(400).json({
+            error: err.message || "Error al enviar el pedido al proveedor"
+        });
+    }
+});
+
+// 4. Consultar estado de un pedido en el proveedor SMM
 app.post("/api/order-status", async (req, res) => {
     try {
         const { apiUrl, apiKey, orderId } = req.body || {};
